@@ -5,12 +5,16 @@ from contextlib import closing
 import warnings
 from datetime import datetime
 
+import types
+
 import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
+import oversight
+import insights
 
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
@@ -350,8 +354,8 @@ def chart_style(fig, height=430):
         template="plotly_white",
         paper_bgcolor="#FBF7F0",
         plot_bgcolor="#FBF7F0",
-        font=dict(color=ink, family="DM Sans", size=13),
-        title_font=dict(size=18, color=ink, family="Manrope"),
+        font=dict(color=ink, family="DM Sans, sans-serif", size=13),
+        title_font=dict(size=18, color=ink, family="Manrope, DM Sans, sans-serif"),
         title_text=fig.layout.title.text or "",
         legend=dict(bgcolor="rgba(0,0,0,0)", font=dict(color=ink, size=13), title_font=dict(color=ink)),
         margin=dict(l=20, r=20, t=65, b=35),
@@ -545,27 +549,28 @@ def new_submission():
     st.session_state["submission_id"] = uuid.uuid4().hex
 
 
+oversight.init_db(history_connection)
+insights.init_db(types.SimpleNamespace(**globals()))
+
 # -------------------- SIDEBAR NAVIGATION --------------------
 
 st.sidebar.markdown("# 🩺 DiabetesGuard AI")
 st.sidebar.caption("PREDICTIVE ANALYTICS • EXPLAINABLE ML")
 st.sidebar.markdown("---")
 
-pages = [
-    "Overview",
-    "Exploratory Data Studio",
-    "Risk Factor Intelligence",
-    "AI Risk Prediction",
-    "Prediction History",
-    "What-if Simulator",
-    "Batch Prediction Lab",
-    "Model Performance",
-    "Explainable AI",
-    "Population Segmentation",
-    "Data Quality Monitor",
-    "Insights & Reports",
-    "Project Information"
-]
+pages = ["Overview", "Exploratory Data Studio", "Risk Factor Intelligence", "Population Segmentation", "Data Quality Monitor", "Insights & Reports", "Project Information", "AI Risk Prediction", "What-if Simulator", "AI Intelligence", "Explainable AI", "Threshold Simulator", "Human Oversight", "Model Performance", "Prediction History", "Records & Reports", "Batch Prediction Lab"]
+st.markdown("""<style>
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(1) { margin-top:28px !important; position:relative; overflow:visible; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(1)::before { content:"Dashboard"; position:absolute; top:-23px; left:2px; font-size:12px; font-weight:800; color:#6F5A47; white-space:nowrap; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(8) { margin-top:28px !important; position:relative; overflow:visible; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(8)::before { content:"AI Intelligence"; position:absolute; top:-23px; left:2px; font-size:12px; font-weight:800; color:#6F5A47; white-space:nowrap; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(13) { margin-top:28px !important; position:relative; overflow:visible; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(13)::before { content:"Human Oversight"; position:absolute; top:-23px; left:2px; font-size:12px; font-weight:800; color:#6F5A47; white-space:nowrap; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(14) { margin-top:28px !important; position:relative; overflow:visible; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(14)::before { content:"Model Evaluation"; position:absolute; top:-23px; left:2px; font-size:12px; font-weight:800; color:#6F5A47; white-space:nowrap; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(15) { margin-top:28px !important; position:relative; overflow:visible; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(15)::before { content:"Prediction Management"; position:absolute; top:-23px; left:2px; font-size:12px; font-weight:800; color:#6F5A47; white-space:nowrap; }
+</style>""", unsafe_allow_html=True)
 page = st.sidebar.radio("EXPLORE WORKSPACE", pages, index=0)
 PALETTE = PALETTES.get(page, PALETTES["Overview"])
 
@@ -805,7 +810,7 @@ elif page == "AI Risk Prediction":
 
     threshold = st.slider("Classification threshold", 0.10, 0.90, 0.50, 0.01,
                           help="Changes the class decision threshold; it does not retrain or recalibrate the model.")
-    with st.form("single_prediction_form"):
+    with st.container(border=True):
         st.subheader("Profile measurements")
         col1, col2 = st.columns(2)
         with col1:
@@ -818,7 +823,14 @@ elif page == "AI Risk Prediction":
             bmi = st.number_input("BMI", 1.0, 80.0, 25.0, .1)
             pedigree = st.number_input("Diabetes pedigree function", 0.0, 3.0, .5, .001, format="%.3f")
             age = st.number_input("Age", 21, 100, 30)
-        submitted = st.form_submit_button("Run model analysis", use_container_width=True, on_click=new_submission)
+        checks = insights.alerts(types.SimpleNamespace(**globals()), {
+            "Pregnancies": pregnancies, "Glucose": glucose, "BloodPressure": bp, "SkinThickness": skin,
+            "Insulin": insulin, "BMI": bmi, "DiabetesPedigreeFunction": pedigree, "Age": age})
+        if checks:
+            insights.show_alerts(checks)
+        else:
+            st.success("Input check: all values are within the usual training range.")
+        submitted = st.button("Run model analysis", use_container_width=True, on_click=new_submission)
 
     if submitted:
         profile = get_profile_from_values({
@@ -842,6 +854,8 @@ elif page == "AI Risk Prediction":
             except (sqlite3.Error, OSError) as exc:
                 st.error(f"The prediction ran but could NOT be saved to history: {exc}")
 
+            insights.show_alerts(insights.alerts(types.SimpleNamespace(**globals()),
+                                                 profile.iloc[0], probability, threshold)[len(checks):])
             st.markdown("---")
             st.subheader("Model output")
             left, right = st.columns([1, 1.2])
@@ -950,7 +964,7 @@ elif page == "Prediction History":
                            "diabetesguard_complete_history.csv", "text/csv")
 
         with st.expander("Clear history"):
-            st.warning("This permanently deletes every saved prediction. Download the CSV first if you need it.")
+            st.warning("This permanently deletes every saved prediction and its review. Download the CSV first if you need it.")
             with st.form("clear_history_form", clear_on_submit=True):
                 confirm = st.text_input("Type DELETE to confirm")
                 if st.form_submit_button("Delete all history"):
@@ -1067,6 +1081,10 @@ elif page == "Batch Prediction Lab":
             if "batch_output" in st.session_state:
                 out = st.session_state["batch_output"]
                 show_table(out.head(30), 420)
+                if st.button("Add these results to the review queue"):
+                    add_batch_threshold = st.session_state.get("batch_threshold", .50)
+                    insights.add_batch(types.SimpleNamespace(**globals()), out, add_batch_threshold)
+                    st.success("Added. Review them on the Human Oversight page.")
                 st.download_button("Download batch prediction results",
                                    create_download_csv(out),
                                    "diabetesguard_batch_predictions.csv", "text/csv")
@@ -1383,6 +1401,18 @@ elif page == "Insights & Reports":
 # ============================================================
 # 12. PROJECT INFORMATION
 # ============================================================
+
+elif page == "Human Oversight":
+    oversight.review_center(types.SimpleNamespace(**globals()))
+
+elif page == "Threshold Simulator":
+    oversight.threshold_simulator(types.SimpleNamespace(**globals()))
+
+elif page == "AI Intelligence":
+    insights.intelligence(types.SimpleNamespace(**globals()))
+
+elif page == "Records & Reports":
+    insights.record_tools(types.SimpleNamespace(**globals()))
 
 elif page == "Project Information":
     hero("PROJECT DOCUMENTATION", "About DiabetesGuard AI",

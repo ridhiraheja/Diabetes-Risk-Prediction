@@ -226,3 +226,64 @@ Data Science Domain
 
 
 *DiabetesGuard AI — Turning health data into interpretable machine learning insights.*
+
+## Human oversight and threshold simulator
+
+- **Human Oversight:** review queue with filters, per-record review (status, assessment, flagged factors, notes), timeline, feedback analytics and audit trail.
+- **Threshold Simulator:** metrics and confusion matrix from `results/diabetes_predictions.csv`. It does not change the model.
+- **Explainability:** per-record contributions are Logistic Regression coefficient x transformed input, using the currently loaded model.
+- **Database** (`results/prediction_history.db`): `predictions` (unchanged), `prediction_reviews` (one current review per prediction) and `audit_log`, filled by SQLite triggers. Earlier note text is not versioned.
+- **Run:** `pip install -r requirements.txt`, then `streamlit run app.py`.
+- **Limitations:** no sign-in, so reviewer names are unverified; reviewer agreement is not accuracy; this is not a clinical tool.
+
+## Intelligence, governance and record tools
+- **AI Intelligence:** counterfactuals (Glucose, BMI, Blood pressure only, within 5th-95th percentile and safety floors), uncertainty monitor, interaction explorer.
+- **Records & Reports:** search, comparison, alerts and PDF reports. Batch rows are reviewed on the Human Oversight page.
+- **New tables:** `model_versions`, `prediction_versions`. Predictions made earlier show "Not recorded".
+- **Architecture:** `app.py` (UI and prediction), `oversight.py` (reviews and audit), `insights.py` (the rest).
+- **Screenshots:** _add here_
+
+## Setup (Windows PowerShell, Python 3.12+)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py
+```
+## Project structure
+`app.py`, `oversight.py`, `insights.py`, `data/`, `models/`, `results/` (includes `prediction_history.db`), `notebooks/`.
+
+## Database design
+| Table | Holds |
+|---|---|
+| predictions | one row per prediction |
+| prediction_reviews | current review, keyed by prediction ID |
+| audit_log | prediction, review, report and deletion events |
+| model_versions | model file hash and notes |
+| prediction_versions | model used by each prediction |
+
+Links use prediction IDs and triggers; foreign keys are not enforced.
+
+## Human review workflow
+Predict, open Human Oversight, choose a record, set status and assessment, save. The model output is never changed.
+
+## Further limitations
+- Input checks warn but do not block.
+- Age is the only subgroup analysed.
+- Calibration has not been evaluated.
+- Evaluation metrics are read from the results file, not stored per model version.
+
+## Explainability, governance and limits
+- **Contributing factors:** coefficient x transformed input of the loaded Logistic Regression. Not causal.
+- **Counterfactuals:** a grid search over Glucose, BMI and Blood pressure (5th-95th percentile, safety floors) using the real model. Mathematical scenarios only.
+- **Uncertainty:** distance from the threshold. Calibration is not evaluated, so probabilities are not certainty.
+- **Drift:** PSI (below 0.1 low, 0.1-0.25 moderate, above 0.25 significant) against the dataset. It does not show worse performance.
+- **Subgroups:** age, pregnancies and BMI bands on the rebuilt held-out split; groups with under 20 cases in a class are flagged.
+- **Schema version:** `PRAGMA user_version` is 2.
+- **Architecture:** the Streamlit UI calls helpers in `oversight.py` and `insights.py`, which read and write one SQLite file.
+
+## Screenshots
+Add screenshots of each page here.
+
+## All limitations
+Academic project, not a medical device. Small dataset (Pima Indians, women 21+). No sign-in, so reviewer names are unverified. Input checks warn only. Foreign keys are not enforced. Model training date is not stored.
